@@ -1,6 +1,8 @@
 package com.example.ui.components
 
 import androidx.compose.animation.*
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -18,7 +20,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -159,7 +166,17 @@ fun TaskDashboardContent(
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // Completion Percentage Custom Canvas Chart Card
+            TaskCompletionPercentageChart(
+                tasks = tasks,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("task_completion_percentage_chart")
+            )
+
+            Spacer(modifier = Modifier.height(14.dp))
 
             // Metrics Summary Cards Row
             Row(
@@ -700,3 +717,268 @@ fun AddTaskModalDialog(
         }
     }
 }
+
+/**
+ * Custom Canvas-rendered Completion Percentage Chart for Executive Task Dashboard.
+ * Draws an animated circular progress ring gauge and micro-breakdown indicators.
+ */
+@Composable
+fun TaskCompletionPercentageChart(
+    tasks: List<ExecutiveTaskEntity>,
+    modifier: Modifier = Modifier
+) {
+    val totalCount = tasks.size
+    val completedCount = remember(tasks) { tasks.count { it.isCompleted } }
+    val targetPercentage = if (totalCount == 0) 0f else (completedCount.toFloat() / totalCount.toFloat()) * 100f
+
+    val animatedPercentage by animateFloatAsState(
+        targetValue = targetPercentage,
+        animationSpec = tween(durationMillis = 900, easing = FastOutSlowInEasing),
+        label = "completionPercentage"
+    )
+
+    val infiniteTransition = rememberInfiniteTransition(label = "pulseGlow")
+    val pulseAlpha by infiniteTransition.animateFloat(
+        initialValue = 0.4f,
+        targetValue = 0.85f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1500, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "pulseAlpha"
+    )
+
+    Card(
+        colors = CardDefaults.cardColors(containerColor = AegisSurfaceVariantDark),
+        shape = RoundedCornerShape(16.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, AegisGoldPrimary.copy(alpha = 0.5f)),
+        modifier = modifier
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            // Left: Custom Canvas Circular Progress Gauge
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.size(110.dp)
+            ) {
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(6.dp)
+                        .testTag("completion_canvas_chart")
+                ) {
+                    val strokeWidthPx = 10.dp.toPx()
+                    val arcSize = Size(size.width - strokeWidthPx, size.height - strokeWidthPx)
+                    val topLeft = Offset(strokeWidthPx / 2f, strokeWidthPx / 2f)
+
+                    // 1. Background full circle track
+                    drawArc(
+                        color = AegisBorderDark,
+                        startAngle = -90f,
+                        sweepAngle = 360f,
+                        useCenter = false,
+                        topLeft = topLeft,
+                        size = arcSize,
+                        style = Stroke(width = strokeWidthPx, cap = StrokeCap.Round)
+                    )
+
+                    // 2. Glowing background halo
+                    if (animatedPercentage > 0f) {
+                        drawArc(
+                            brush = Brush.sweepGradient(
+                                listOf(
+                                    AegisCyanAccent.copy(alpha = pulseAlpha * 0.3f),
+                                    AegisGoldPrimary.copy(alpha = pulseAlpha * 0.3f),
+                                    AegisSecurityGreen.copy(alpha = pulseAlpha * 0.3f)
+                                )
+                            ),
+                            startAngle = -90f,
+                            sweepAngle = (animatedPercentage / 100f) * 360f,
+                            useCenter = false,
+                            topLeft = topLeft,
+                            size = arcSize,
+                            style = Stroke(width = strokeWidthPx + 4.dp.toPx(), cap = StrokeCap.Round)
+                        )
+                    }
+
+                    // 3. Foreground animated completion sweep arc
+                    if (animatedPercentage > 0f) {
+                        val progressBrush = Brush.linearGradient(
+                            colors = listOf(
+                                AegisCyanAccent,
+                                AegisGoldPrimary,
+                                if (animatedPercentage >= 100f) AegisSecurityGreen else AegisGoldPrimary
+                            )
+                        )
+
+                        drawArc(
+                            brush = progressBrush,
+                            startAngle = -90f,
+                            sweepAngle = (animatedPercentage / 100f) * 360f,
+                            useCenter = false,
+                            topLeft = topLeft,
+                            size = arcSize,
+                            style = Stroke(width = strokeWidthPx, cap = StrokeCap.Round)
+                        )
+                    }
+                }
+
+                // Centered text inside the circular gauge
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Text(
+                        text = "${animatedPercentage.toInt()}%",
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 20.sp
+                        ),
+                        color = when {
+                            animatedPercentage >= 100f -> AegisSecurityGreen
+                            animatedPercentage >= 50f -> AegisGoldPrimary
+                            else -> AegisCyanAccent
+                        }
+                    )
+                    Text(
+                        text = "COMPLETE",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 8.sp,
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        color = AegisTextSecondary
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.width(16.dp))
+
+            // Right: Executive Progress Metrics & Status Breakdown
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.Center
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "EXECUTION STATUS",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.sp
+                        ),
+                        color = AegisTextSecondary
+                    )
+
+                    // Velocity Status Badge
+                    val statusText = when {
+                        totalCount == 0 -> "IDLE"
+                        animatedPercentage >= 100f -> "ALL CLEARED"
+                        animatedPercentage >= 60f -> "OPTIMAL"
+                        animatedPercentage >= 30f -> "PROGRESSING"
+                        else -> "ACTION REQ."
+                    }
+                    val statusColor = when {
+                        totalCount == 0 -> AegisTextMuted
+                        animatedPercentage >= 100f -> AegisSecurityGreen
+                        animatedPercentage >= 60f -> AegisGoldPrimary
+                        else -> AegisAlertRed
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(statusColor.copy(alpha = 0.15f))
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = statusText,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 9.sp
+                            ),
+                            color = statusColor
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                Text(
+                    text = "$completedCount of $totalCount Directives Resolved",
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = AegisTextPrimary
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                // Custom Canvas Horizontal Linear Ratio Bar
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(8.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                ) {
+                    // Track
+                    drawRect(color = AegisBorderDark, size = size)
+
+                    // Filled completed progress
+                    if (totalCount > 0 && completedCount > 0) {
+                        val progressWidth = (completedCount.toFloat() / totalCount.toFloat()) * size.width
+                        drawRect(
+                            brush = Brush.horizontalGradient(
+                                listOf(AegisCyanAccent, AegisGoldPrimary)
+                            ),
+                            size = Size(progressWidth, size.height)
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(AegisGoldPrimary)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "Active: ${totalCount - completedCount}",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                            color = AegisTextSecondary
+                        )
+                    }
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(AegisSecurityGreen)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "Done: $completedCount",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                            color = AegisTextSecondary
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+

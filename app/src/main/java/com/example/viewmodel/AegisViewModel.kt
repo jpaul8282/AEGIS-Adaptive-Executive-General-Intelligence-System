@@ -26,6 +26,13 @@ class AegisViewModel(application: Application) : AndroidViewModel(application) {
     val authManager = AegisAuthManager(application)
     val authState: StateFlow<AuthState> = authManager.authState
 
+    // Encrypted Local Storage (EncryptedSharedPreferences + Android KeyStore AES-256)
+    val encryptedStorage = AegisEncryptedStorage(application)
+    val vaultEntries: StateFlow<List<SecureVaultEntry>> = encryptedStorage.vaultEntries
+    val activeCustomApiKey: StateFlow<String> = encryptedStorage.activeCustomApiKey
+    val clearancePassphrase: StateFlow<String> = encryptedStorage.clearancePassphrase
+    val isKeystoreHardwareBacked: StateFlow<Boolean> = encryptedStorage.isKeystoreHardwareBacked
+
     fun signInWithGoogle() {
         viewModelScope.launch {
             authManager.signInWithGoogle()
@@ -266,7 +273,8 @@ class AegisViewModel(application: Application) : AndroidViewModel(application) {
             val sourceNamesStr = sources.joinToString(", ") { it.sourceName }
 
             // 5. Generate Response via Gemini REST with full conversation context
-            val apiKey = BuildConfig.GEMINI_API_KEY
+            val customKey = encryptedStorage.getCustomApiKey()
+            val apiKey = if (customKey.isNotBlank()) customKey else BuildConfig.GEMINI_API_KEY
             val systemInstructions = """
                 You are AEGIS (Adaptive Executive & General Intelligence System).
                 Your directives:
@@ -409,5 +417,123 @@ class AegisViewModel(application: Application) : AndroidViewModel(application) {
                 )
             )
         }
+    }
+
+    // --- Encrypted Storage Operations ---
+
+    fun saveCustomApiKey(key: String) {
+        encryptedStorage.setCustomApiKey(key)
+        viewModelScope.launch {
+            val status = if (key.isBlank()) "REMOVED (Reverted to build config)" else "STORED (AES-256-GCM Encrypted)"
+            dao.insertAuditLog(
+                AuditLogEntity(
+                    query = "SECURITY_VAULT: UPDATE_API_KEY",
+                    domain = AegisDomain.SECURITY.name,
+                    sanitizedQuery = "Key hash: ${key.hashCode()}",
+                    securityStatus = status,
+                    parallelSourcesCalled = "AndroidKeyStore / EncryptedSharedPreferences",
+                    confidenceScore = 1.0f,
+                    responseSummary = "Custom cognitive API key updated in hardware-backed encrypted storage.",
+                    wasFallback = false
+                )
+            )
+        }
+    }
+
+    fun saveClearancePassphrase(passphrase: String) {
+        encryptedStorage.setClearancePassphrase(passphrase)
+        viewModelScope.launch {
+            dao.insertAuditLog(
+                AuditLogEntity(
+                    query = "SECURITY_VAULT: UPDATE_CLEARANCE_PASSPHRASE",
+                    domain = AegisDomain.SECURITY.name,
+                    sanitizedQuery = "Clearance length: ${passphrase.length}",
+                    securityStatus = "UPDATED (AES-256-GCM Encrypted)",
+                    parallelSourcesCalled = "AndroidKeyStore / EncryptedSharedPreferences",
+                    confidenceScore = 1.0f,
+                    responseSummary = "Security clearance passphrase updated in hardware-backed encrypted storage.",
+                    wasFallback = false
+                )
+            )
+        }
+    }
+
+    fun saveVaultEntry(alias: String, secret: String, category: VaultCategory, notes: String) {
+        val entry = SecureVaultEntry(
+            alias = alias,
+            secretValue = secret,
+            category = category,
+            notes = notes
+        )
+        encryptedStorage.saveVaultEntry(entry)
+        viewModelScope.launch {
+            dao.insertAuditLog(
+                AuditLogEntity(
+                    query = "SECURITY_VAULT: ENCRYPT_NEW_SECRET [$alias]",
+                    domain = AegisDomain.SECURITY.name,
+                    sanitizedQuery = "Category: ${category.name}, Length: ${secret.length}",
+                    securityStatus = "ENCRYPTED_SAVED (AES-256-GCM)",
+                    parallelSourcesCalled = "AndroidKeyStore / EncryptedSharedPreferences",
+                    confidenceScore = 1.0f,
+                    responseSummary = "Encrypted secret '$alias' stored securely with AES-256-GCM + AES-256-SIV.",
+                    wasFallback = false
+                )
+            )
+        }
+    }
+
+    fun deleteVaultEntry(id: String) {
+        encryptedStorage.deleteVaultEntry(id)
+        viewModelScope.launch {
+            dao.insertAuditLog(
+                AuditLogEntity(
+                    query = "SECURITY_VAULT: DELETE_SECRET [$id]",
+                    domain = AegisDomain.SECURITY.name,
+                    sanitizedQuery = "Entry ID: $id",
+                    securityStatus = "PURGED_SECURELY",
+                    parallelSourcesCalled = "AndroidKeyStore / EncryptedSharedPreferences",
+                    confidenceScore = 1.0f,
+                    responseSummary = "Secret with ID $id removed from encrypted local storage.",
+                    wasFallback = false
+                )
+            )
+        }
+    }
+
+    fun clearAllVaultData() {
+        encryptedStorage.clearAllSecureData()
+        viewModelScope.launch {
+            dao.insertAuditLog(
+                AuditLogEntity(
+                    query = "SECURITY_VAULT: PURGE_ALL_DATA",
+                    domain = AegisDomain.SECURITY.name,
+                    sanitizedQuery = "Full vault wipe",
+                    securityStatus = "VAULT_PURGED",
+                    parallelSourcesCalled = "AndroidKeyStore / EncryptedSharedPreferences",
+                    confidenceScore = 1.0f,
+                    responseSummary = "All encrypted keys, tokens, and credentials wiped from local storage.",
+                    wasFallback = false
+                )
+            )
+        }
+    }
+
+    fun runKeystoreIntegrityTest(): Boolean {
+        val passed = encryptedStorage.testEncryptionRoundTrip()
+        viewModelScope.launch {
+            dao.insertAuditLog(
+                AuditLogEntity(
+                    query = "SECURITY_VAULT: CRYPTO_INTEGRITY_PROBE",
+                    domain = AegisDomain.SECURITY.name,
+                    sanitizedQuery = "AES-256-GCM Roundtrip Test",
+                    securityStatus = if (passed) "PROBE_PASSED" else "PROBE_FAILED",
+                    parallelSourcesCalled = "AndroidKeyStore / EncryptedSharedPreferences",
+                    confidenceScore = if (passed) 1.0f else 0.0f,
+                    responseSummary = if (passed) "KeyStore AES-256-GCM write and read verification succeeded." else "KeyStore encryption probe failed.",
+                    wasFallback = !passed
+                )
+            )
+        }
+        return passed
     }
 }

@@ -54,11 +54,15 @@ fun AegisMainScreen(
     val authState by viewModel.authState.collectAsStateWithLifecycle()
     val currentSessionId by viewModel.currentSessionId.collectAsStateWithLifecycle()
     val sessions by viewModel.sessions.collectAsStateWithLifecycle()
+    val vaultEntries by viewModel.vaultEntries.collectAsStateWithLifecycle()
+    val activeCustomApiKey by viewModel.activeCustomApiKey.collectAsStateWithLifecycle()
+    val clearancePassphrase by viewModel.clearancePassphrase.collectAsStateWithLifecycle()
 
     var showAuditDialog by remember { mutableStateOf(false) }
     var showTasksDialog by remember { mutableStateOf(false) }
     var showAuthDialog by remember { mutableStateOf(false) }
     var showSessionsDialog by remember { mutableStateOf(false) }
+    var showVaultDialog by remember { mutableStateOf(false) }
 
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
@@ -92,6 +96,9 @@ fun AegisMainScreen(
                     },
                     onOpenTasks = {
                         showTasksDialog = true
+                    },
+                    onOpenVault = {
+                        showVaultDialog = true
                     }
                 )
                 DomainSelectorBar(
@@ -205,6 +212,23 @@ fun AegisMainScreen(
                 },
                 onToggleTask = { viewModel.toggleTaskCompletion(it) },
                 onDeleteTask = { viewModel.deleteTask(it) }
+            )
+        }
+
+        if (showVaultDialog) {
+            AegisVaultDialog(
+                activeCustomApiKey = activeCustomApiKey,
+                clearancePassphrase = clearancePassphrase,
+                vaultEntries = vaultEntries,
+                onSaveApiKey = { viewModel.saveCustomApiKey(it) },
+                onSaveClearance = { viewModel.saveClearancePassphrase(it) },
+                onSaveEntry = { alias, secret, category, notes ->
+                    viewModel.saveVaultEntry(alias, secret, category, notes)
+                },
+                onDeleteEntry = { viewModel.deleteVaultEntry(it) },
+                onClearAll = { viewModel.clearAllVaultData() },
+                onRunIntegrityTest = { viewModel.runKeystoreIntegrityTest() },
+                onDismiss = { showVaultDialog = false }
             )
         }
     }

@@ -54,7 +54,8 @@ fun AegisHeader(
     onOpenAuthDialog: () -> Unit,
     onOpenSessions: () -> Unit,
     onOpenAuditLogs: () -> Unit,
-    onOpenTasks: () -> Unit
+    onOpenTasks: () -> Unit,
+    onOpenVault: () -> Unit = {}
 ) {
     Surface(
         color = MaterialTheme.colorScheme.surface,
@@ -154,6 +155,25 @@ fun AegisHeader(
                     }
 
                     IconButton(
+                        onClick = onOpenVault,
+                        modifier = Modifier.testTag("open_vault_button")
+                    ) {
+                        BadgedBox(
+                            badge = {
+                                Badge(containerColor = AegisSecurityGreen) {
+                                    Text("AES", color = Color.Black, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.VpnKey,
+                                contentDescription = "Encrypted Vault & API Keys",
+                                tint = AegisGoldPrimary
+                            )
+                        }
+                    }
+
+                    IconButton(
                         onClick = onOpenAuditLogs,
                         modifier = Modifier.testTag("open_audit_button")
                     ) {
@@ -174,6 +194,7 @@ fun AegisHeader(
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(8.dp))
                     .background(AegisBorderDark)
+                    .clickable { onOpenVault() }
                     .padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
@@ -188,11 +209,20 @@ fun AegisHeader(
                     )
                 }
 
-                Text(
-                    text = lastSecurityStatus ?: "Parallel Sources Armed",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = AegisTextSecondary
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = lastSecurityStatus ?: "AES-256 KeyStore Armed",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = AegisTextSecondary
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Icon(
+                        imageVector = Icons.Default.Lock,
+                        contentDescription = "Encrypted Vault",
+                        tint = AegisSecurityGreen,
+                        modifier = Modifier.size(12.dp)
+                    )
+                }
             }
         }
     }

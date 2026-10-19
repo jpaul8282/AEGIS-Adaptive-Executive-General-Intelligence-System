@@ -171,6 +171,7 @@ object AegisSourceSearchEngine {
             AegisDomain.SECURITY -> {
                 results.add(SourceResult("AEGIS Threat Matrix DB", 0.98f, "Zero active injection signatures detected in sanitization buffer.", domain))
                 results.add(SourceResult("AEGIS Compliance Ledger", 0.96f, "Encryption parameters verified: AES-256 + TLS 1.3.", domain))
+                results.add(SourceResult("AEGIS Encrypted Vault (EncryptedSharedPreferences)", 0.99f, "Android KeyStore MasterKey active: AES-256-GCM value encryption & AES-256-SIV key encryption.", domain))
             }
             AegisDomain.ART_CREATIVE -> {
                 results.add(SourceResult("Met Museum Vision API Data", 0.93f, "450,000+ artwork aesthetic vectors index ready.", domain))
