@@ -35,7 +35,9 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import com.example.data.ExecutiveClearanceRequirement
 import com.example.data.SecureVaultEntry
+import com.example.data.UserConfigurationTokens
 import com.example.data.VaultCategory
 import com.example.ui.theme.*
 
@@ -44,13 +46,18 @@ fun AegisVaultDialog(
     activeCustomApiKey: String,
     clearancePassphrase: String,
     vaultEntries: List<SecureVaultEntry>,
+    userConfigTokens: UserConfigurationTokens = UserConfigurationTokens(),
     onSaveApiKey: (String) -> Unit,
     onSaveClearance: (String) -> Unit,
-    onSaveEntry: (String, String, VaultCategory, String) -> Unit,
+    onSaveConfigTokens: (UserConfigurationTokens) -> Unit = {},
+    onRotateTokens: () -> Unit = {},
+    onSaveEntry: (String, String, VaultCategory, String, ExecutiveClearanceRequirement) -> Unit,
     onDeleteEntry: (String) -> Unit,
     onClearAll: () -> Unit,
     onRunIntegrityTest: () -> Boolean,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    isBiometricVerified: Boolean = false,
+    onTriggerBiometric: () -> Unit = {}
 ) {
     val context = LocalContext.current
     var selectedTab by remember { mutableIntStateOf(0) } // 0 = Vault Entries, 1 = API & Keys, 2 = Keystore Diagnostics
@@ -112,15 +119,51 @@ fun AegisVaultDialog(
                             )
                         }
                     }
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier.testTag("close_vault_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "Close Vault",
-                            tint = AegisTextSecondary
-                        )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = (if (isBiometricVerified) AegisGoldPrimary else AegisCyanAccent).copy(alpha = 0.15f),
+                            border = androidx.compose.foundation.BorderStroke(
+                                1.dp,
+                                if (isBiometricVerified) AegisGoldPrimary else AegisCyanAccent
+                            ),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable { onTriggerBiometric() }
+                                .padding(end = 4.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Fingerprint,
+                                    contentDescription = "Biometric Status",
+                                    tint = if (isBiometricVerified) AegisGoldPrimary else AegisCyanAccent,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = if (isBiometricVerified) "LVL-V AUTH" else "BIO SCAN",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold
+                                    ),
+                                    color = if (isBiometricVerified) AegisGoldPrimary else AegisCyanAccent
+                                )
+                            }
+                        }
+
+                        IconButton(
+                            onClick = onDismiss,
+                            modifier = Modifier.testTag("close_vault_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Close Vault",
+                                tint = AegisTextSecondary
+                            )
+                        }
                     }
                 }
 
@@ -152,7 +195,7 @@ fun AegisVaultDialog(
                         onClick = { selectedTab = 1 },
                         text = {
                             Text(
-                                "API Credentials",
+                                "Tokens & API Keys",
                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold)
                             )
                         },
@@ -180,6 +223,8 @@ fun AegisVaultDialog(
                     when (selectedTab) {
                         0 -> VaultSecretsListTab(
                             entries = vaultEntries,
+                            isBiometricVerified = isBiometricVerified,
+                            onTriggerBiometric = onTriggerBiometric,
                             onAddNew = { showAddDialog = true },
                             onDeleteEntry = onDeleteEntry,
                             onCopyValue = { value, alias ->
@@ -189,16 +234,21 @@ fun AegisVaultDialog(
                                 Toast.makeText(context, "$alias copied to clipboard", Toast.LENGTH_SHORT).show()
                             }
                         )
-                        1 -> ApiCredentialsTab(
-                            activeCustomApiKey = activeCustomApiKey,
+                        1 -> TokensAndApiCredentialsTab(
+                            userConfigTokens = userConfigTokens,
                             clearancePassphrase = clearancePassphrase,
-                            onSaveApiKey = {
-                                onSaveApiKey(it)
-                                Toast.makeText(context, "API Key encrypted & saved", Toast.LENGTH_SHORT).show()
+                            onSaveTokens = {
+                                onSaveConfigTokens(it)
+                                onSaveApiKey(it.primaryGeminiApiKey)
+                                Toast.makeText(context, "Tokens & API Keys encrypted (AES-256)", Toast.LENGTH_SHORT).show()
                             },
                             onSaveClearance = {
                                 onSaveClearance(it)
                                 Toast.makeText(context, "Clearance passphrase encrypted & saved", Toast.LENGTH_SHORT).show()
+                            },
+                            onRotateTokens = {
+                                onRotateTokens()
+                                Toast.makeText(context, "Cryptographic nonces & tokens rotated", Toast.LENGTH_SHORT).show()
                             }
                         )
                         2 -> KeystoreDiagnosticsTab(
@@ -223,10 +273,11 @@ fun AegisVaultDialog(
     if (showAddDialog) {
         AddNewSecretDialog(
             onDismiss = { showAddDialog = false },
-            onSave = { alias, secret, category, notes ->
-                onSaveEntry(alias, secret, category, notes)
+            onSave = { alias, secret, category, notes, requirement ->
+                onSaveEntry(alias, secret, category, notes, requirement)
                 showAddDialog = false
-                Toast.makeText(context, "Secret '$alias' encrypted into local storage", Toast.LENGTH_SHORT).show()
+                val reqMsg = if (requirement.requiresBiometric) " (Level-V Biometric Gated)" else ""
+                Toast.makeText(context, "Secret '$alias' encrypted into KeyStore$reqMsg", Toast.LENGTH_SHORT).show()
             }
         )
     }
@@ -235,21 +286,130 @@ fun AegisVaultDialog(
 @Composable
 private fun VaultSecretsListTab(
     entries: List<SecureVaultEntry>,
+    isBiometricVerified: Boolean,
+    onTriggerBiometric: () -> Unit,
     onAddNew: () -> Unit,
     onDeleteEntry: (String) -> Unit,
     onCopyValue: (String, String) -> Unit
 ) {
+    val context = LocalContext.current
+    var selectedFilter by remember { mutableIntStateOf(0) } // 0 = All, 1 = Level-V Gated only
+
+    val displayedEntries = remember(entries, selectedFilter) {
+        if (selectedFilter == 1) {
+            entries.filter { it.isBiometricGated }
+        } else {
+            entries
+        }
+    }
+
     Column(modifier = Modifier.fillMaxSize()) {
+        // Biometric Security HUD Banner
+        Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = (if (isBiometricVerified) AegisGoldPrimary else AegisCyanAccent).copy(alpha = 0.12f),
+            border = androidx.compose.foundation.BorderStroke(
+                1.dp,
+                if (isBiometricVerified) AegisGoldPrimary else AegisCyanAccent.copy(alpha = 0.6f)
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("vault_biometric_banner")
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = if (isBiometricVerified) Icons.Default.VerifiedUser else Icons.Default.Fingerprint,
+                        contentDescription = null,
+                        tint = if (isBiometricVerified) AegisGoldPrimary else AegisCyanAccent,
+                        modifier = Modifier.size(24.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Column {
+                        Text(
+                            text = if (isBiometricVerified) "LEVEL-V BIOMETRIC CLEARANCE ACTIVE" else "LEVEL-V BIOMETRIC PROTECTION ACTIVE",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = if (isBiometricVerified) AegisGoldPrimary else AegisCyanAccent
+                        )
+                        Text(
+                            text = if (isBiometricVerified) "Classified directives & hardware tokens unsealed" else "Classified directives sealed • Tap scan to authenticate",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = AegisTextSecondary
+                        )
+                    }
+                }
+                if (!isBiometricVerified) {
+                    Button(
+                        onClick = onTriggerBiometric,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = AegisCyanAccent,
+                            contentColor = Color.Black
+                        ),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        shape = RoundedCornerShape(6.dp),
+                        modifier = Modifier.testTag("banner_scan_biometric_button")
+                    ) {
+                        Icon(Icons.Default.Fingerprint, contentDescription = null, modifier = Modifier.size(14.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("SCAN", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold))
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // Title and Add Button
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = "Encrypted Local Storage Registry",
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                color = AegisTextPrimary
-            )
+            // Filter Pills
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = if (selectedFilter == 0) AegisGoldPrimary else AegisSurfaceVariantDark,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, if (selectedFilter == 0) AegisGoldPrimary else AegisBorderDark),
+                    modifier = Modifier.clickable { selectedFilter = 0 }
+                ) {
+                    Text(
+                        text = "All (${entries.size})",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = if (selectedFilter == 0) FontWeight.Bold else FontWeight.Normal
+                        ),
+                        color = if (selectedFilter == 0) Color.Black else AegisTextSecondary,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
+
+                val gatedCount = entries.count { it.isBiometricGated }
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = if (selectedFilter == 1) AegisGoldPrimary else AegisSurfaceVariantDark,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, if (selectedFilter == 1) AegisGoldPrimary else AegisBorderDark),
+                    modifier = Modifier.clickable { selectedFilter = 1 }
+                ) {
+                    Text(
+                        text = "Level-V Gated ($gatedCount)",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = if (selectedFilter == 1) FontWeight.Bold else FontWeight.Normal
+                        ),
+                        color = if (selectedFilter == 1) Color.Black else AegisGoldPrimary,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
+            }
+
             Button(
                 onClick = onAddNew,
                 colors = ButtonDefaults.buttonColors(containerColor = AegisGoldPrimary, contentColor = Color.Black),
@@ -265,7 +425,7 @@ private fun VaultSecretsListTab(
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        if (entries.isEmpty()) {
+        if (displayedEntries.isEmpty()) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -281,7 +441,7 @@ private fun VaultSecretsListTab(
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = "Encrypted vault is empty",
+                        text = if (selectedFilter == 1) "No Level-V biometric gated secrets" else "Encrypted vault is empty",
                         style = MaterialTheme.typography.bodyMedium,
                         color = AegisTextSecondary
                     )
@@ -297,9 +457,11 @@ private fun VaultSecretsListTab(
                 modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                items(entries, key = { it.id }) { entry ->
+                items(displayedEntries, key = { it.id }) { entry ->
                     VaultEntryCard(
                         entry = entry,
+                        isBiometricVerified = isBiometricVerified,
+                        onTriggerBiometric = onTriggerBiometric,
                         onDelete = { onDeleteEntry(entry.id) },
                         onCopy = { onCopyValue(entry.secretValue, entry.alias) }
                     )
@@ -312,15 +474,25 @@ private fun VaultSecretsListTab(
 @Composable
 private fun VaultEntryCard(
     entry: SecureVaultEntry,
+    isBiometricVerified: Boolean,
+    onTriggerBiometric: () -> Unit,
     onDelete: () -> Unit,
     onCopy: () -> Unit
 ) {
+    val context = LocalContext.current
     var isRevealed by remember { mutableStateOf(false) }
+
+    val isLockedByBiometrics = entry.isBiometricGated && !isBiometricVerified
 
     Card(
         shape = RoundedCornerShape(12.dp),
         colors = CardDefaults.cardColors(containerColor = AegisSurfaceVariantDark),
-        border = androidx.compose.foundation.BorderStroke(1.dp, AegisBorderDark),
+        border = androidx.compose.foundation.BorderStroke(
+            1.dp,
+            if (entry.isBiometricGated && isBiometricVerified) AegisGoldPrimary.copy(alpha = 0.7f)
+            else if (isLockedByBiometrics) AegisGoldPrimary.copy(alpha = 0.4f)
+            else AegisBorderDark
+        ),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("vault_card_${entry.id}")
@@ -331,7 +503,10 @@ private fun VaultEntryCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     val badgeColor = when (entry.category) {
                         VaultCategory.API_KEY -> AegisGoldPrimary
                         VaultCategory.ACCESS_TOKEN -> AegisCyanAccent
@@ -350,6 +525,37 @@ private fun VaultEntryCard(
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                         )
                     }
+
+                    if (entry.isBiometricGated) {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Surface(
+                            color = AegisGoldPrimary.copy(alpha = 0.2f),
+                            shape = RoundedCornerShape(4.dp),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, AegisGoldPrimary.copy(alpha = 0.6f))
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Fingerprint,
+                                    contentDescription = null,
+                                    tint = AegisGoldPrimary,
+                                    modifier = Modifier.size(10.dp)
+                                )
+                                Spacer(modifier = Modifier.width(2.dp))
+                                Text(
+                                    text = "LVL-V GATED",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.Bold
+                                    ),
+                                    color = AegisGoldPrimary
+                                )
+                            }
+                        }
+                    }
+
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = entry.alias,
@@ -360,30 +566,44 @@ private fun VaultEntryCard(
 
                 Row {
                     IconButton(
-                        onClick = { isRevealed = !isRevealed },
-                        modifier = Modifier.size(32.dp)
+                        onClick = {
+                            if (isLockedByBiometrics) {
+                                Toast.makeText(context, "Biometric authentication required to view Level-V secret", Toast.LENGTH_SHORT).show()
+                                onTriggerBiometric()
+                            } else {
+                                isRevealed = !isRevealed
+                            }
+                        },
+                        modifier = Modifier.size(32.dp).testTag("reveal_secret_${entry.id}")
                     ) {
                         Icon(
-                            imageVector = if (isRevealed) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                            imageVector = if (isRevealed && !isLockedByBiometrics) Icons.Default.VisibilityOff else Icons.Default.Visibility,
                             contentDescription = "Toggle Reveal",
-                            tint = AegisCyanAccent,
+                            tint = if (isLockedByBiometrics) AegisGoldPrimary else AegisCyanAccent,
                             modifier = Modifier.size(18.dp)
                         )
                     }
                     IconButton(
-                        onClick = onCopy,
-                        modifier = Modifier.size(32.dp)
+                        onClick = {
+                            if (isLockedByBiometrics) {
+                                Toast.makeText(context, "Biometric authentication required to copy Level-V secret", Toast.LENGTH_SHORT).show()
+                                onTriggerBiometric()
+                            } else {
+                                onCopy()
+                            }
+                        },
+                        modifier = Modifier.size(32.dp).testTag("copy_secret_${entry.id}")
                     ) {
                         Icon(
                             imageVector = Icons.Default.ContentCopy,
                             contentDescription = "Copy Secret",
-                            tint = AegisGoldPrimary,
+                            tint = if (isLockedByBiometrics) AegisTextSecondary else AegisGoldPrimary,
                             modifier = Modifier.size(18.dp)
                         )
                     }
                     IconButton(
                         onClick = onDelete,
-                        modifier = Modifier.size(32.dp)
+                        modifier = Modifier.size(32.dp).testTag("delete_secret_${entry.id}")
                     ) {
                         Icon(
                             imageVector = Icons.Default.Delete,
@@ -397,17 +617,79 @@ private fun VaultEntryCard(
 
             Spacer(modifier = Modifier.height(6.dp))
 
+            // Secret Value Display Box
             Surface(
-                color = Color.Black.copy(alpha = 0.4f),
+                color = Color.Black.copy(alpha = 0.5f),
                 shape = RoundedCornerShape(6.dp),
+                border = if (isLockedByBiometrics) androidx.compose.foundation.BorderStroke(1.dp, AegisGoldPrimary.copy(alpha = 0.3f)) else null,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(
-                    text = if (isRevealed) entry.secretValue else "••••••••••••••••••••••••••••••••",
-                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                    color = if (isRevealed) AegisTextPrimary else AegisTextSecondary,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
-                )
+                if (isLockedByBiometrics) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Default.Lock,
+                                contentDescription = null,
+                                tint = AegisGoldPrimary,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "[LOCKED • BIOMETRIC SCAN REQUIRED]",
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.SemiBold
+                                ),
+                                color = AegisGoldPrimary
+                            )
+                        }
+
+                        Button(
+                            onClick = onTriggerBiometric,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = AegisGoldPrimary,
+                                contentColor = Color.Black
+                            ),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                            shape = RoundedCornerShape(4.dp),
+                            modifier = Modifier.testTag("unseal_button_${entry.id}")
+                        ) {
+                            Icon(Icons.Default.Fingerprint, contentDescription = null, modifier = Modifier.size(12.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("UNSEAL", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (isRevealed) entry.secretValue else "••••••••••••••••••••••••••••••••",
+                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                            color = if (isRevealed) AegisTextPrimary else AegisTextSecondary
+                        )
+                        if (entry.isBiometricGated && isBiometricVerified) {
+                            Text(
+                                text = "⚡ UNSEALED",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                color = AegisSecurityGreen
+                            )
+                        }
+                    }
+                }
             }
 
             if (entry.notes.isNotBlank()) {
@@ -423,21 +705,74 @@ private fun VaultEntryCard(
 }
 
 @Composable
-private fun ApiCredentialsTab(
-    activeCustomApiKey: String,
+private fun TokensAndApiCredentialsTab(
+    userConfigTokens: UserConfigurationTokens,
     clearancePassphrase: String,
-    onSaveApiKey: (String) -> Unit,
-    onSaveClearance: (String) -> Unit
+    onSaveTokens: (UserConfigurationTokens) -> Unit,
+    onSaveClearance: (String) -> Unit,
+    onRotateTokens: () -> Unit
 ) {
-    var apiKeyInput by remember(activeCustomApiKey) { mutableStateOf(activeCustomApiKey) }
+    var primaryKeyInput by remember(userConfigTokens.primaryGeminiApiKey) { mutableStateOf(userConfigTokens.primaryGeminiApiKey) }
+    var secondaryKeyInput by remember(userConfigTokens.secondaryProviderApiKey) { mutableStateOf(userConfigTokens.secondaryProviderApiKey) }
+    var authTokenInput by remember(userConfigTokens.userAuthBearerToken) { mutableStateOf(userConfigTokens.userAuthBearerToken) }
+    var webhookSecretInput by remember(userConfigTokens.webhookSigningSecret) { mutableStateOf(userConfigTokens.webhookSigningSecret) }
+    var enrollmentTokenInput by remember(userConfigTokens.deviceEnrollmentToken) { mutableStateOf(userConfigTokens.deviceEnrollmentToken) }
+    var gatewayUrlInput by remember(userConfigTokens.enterpriseGatewayUrl) { mutableStateOf(userConfigTokens.enterpriseGatewayUrl) }
     var clearanceInput by remember(clearancePassphrase) { mutableStateOf(clearancePassphrase) }
-    var showApiKey by remember { mutableStateOf(false) }
+
+    var showPrimaryKey by remember { mutableStateOf(false) }
+    var showSecondaryKey by remember { mutableStateOf(false) }
+    var showAuthToken by remember { mutableStateOf(false) }
+    var showWebhookSecret by remember { mutableStateOf(false) }
+    var showEnrollmentToken by remember { mutableStateOf(false) }
     var showClearance by remember { mutableStateOf(false) }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        modifier = Modifier
+            .fillMaxSize()
+            .testTag("tokens_api_credentials_tab"),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        // Hardware Cipher Banner
+        item {
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = AegisSurfaceVariantDark,
+                border = androidx.compose.foundation.BorderStroke(1.dp, AegisSecurityGreen.copy(alpha = 0.5f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Shield,
+                        contentDescription = null,
+                        tint = AegisSecurityGreen,
+                        modifier = Modifier.size(24.dp)
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "AES-256-GCM • ENCRYPTED SHAREDPREFERENCES",
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 11.sp
+                            ),
+                            color = AegisSecurityGreen
+                        )
+                        Text(
+                            text = "All user tokens, bearer credentials, and API keys are stored locally using Android KeyStore master key with AES-256-SIV key hashing and AES-256-GCM payload encryption.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = AegisTextSecondary
+                        )
+                    }
+                }
+            }
+        }
+
+        // Section 1: Cognitive API Keys
         item {
             Card(
                 shape = RoundedCornerShape(12.dp),
@@ -446,38 +781,259 @@ private fun ApiCredentialsTab(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.VpnKey, contentDescription = null, tint = AegisGoldPrimary)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Gemini Cognitive API Key",
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                            color = AegisGoldPrimary
-                        )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.VpnKey, contentDescription = null, tint = AegisGoldPrimary)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Cognitive API Keys",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = AegisGoldPrimary
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(4.dp),
+                            color = AegisGoldPrimary.copy(alpha = 0.15f),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, AegisGoldPrimary.copy(alpha = 0.4f))
+                        ) {
+                            Text(
+                                text = "AES-256",
+                                color = AegisGoldPrimary,
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
                     }
-                    Spacer(modifier = Modifier.height(4.dp))
+
+                    Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "Encrypted in local device KeyStore with AES-256-GCM. Overrides default environment build key when set.",
+                        text = "Encrypted in device KeyStore. Overrides default build credentials when present.",
                         style = MaterialTheme.typography.bodySmall,
                         color = AegisTextSecondary
                     )
                     Spacer(modifier = Modifier.height(10.dp))
 
+                    // Primary Gemini Key
                     OutlinedTextField(
-                        value = apiKeyInput,
-                        onValueChange = { apiKeyInput = it },
+                        value = primaryKeyInput,
+                        onValueChange = { primaryKeyInput = it },
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("input_custom_gemini_api_key"),
-                        label = { Text("Custom Gemini API Key") },
+                        label = { Text("Primary Gemini API Key") },
                         placeholder = { Text("AIzaSy...") },
                         singleLine = true,
-                        visualTransformation = if (showApiKey) VisualTransformation.None else PasswordVisualTransformation(),
+                        visualTransformation = if (showPrimaryKey) VisualTransformation.None else PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Next),
+                        trailingIcon = {
+                            IconButton(onClick = { showPrimaryKey = !showPrimaryKey }) {
+                                Icon(
+                                    imageVector = if (showPrimaryKey) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                    contentDescription = "Toggle Visibility"
+                                )
+                            }
+                        }
+                    )
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    // Secondary Provider Key
+                    OutlinedTextField(
+                        value = secondaryKeyInput,
+                        onValueChange = { secondaryKeyInput = it },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("input_secondary_provider_api_key"),
+                        label = { Text("Secondary Multi-Provider Key (Claude / OpenAI)") },
+                        placeholder = { Text("sk-ant-... or sk-...") },
+                        singleLine = true,
+                        visualTransformation = if (showSecondaryKey) VisualTransformation.None else PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Next),
+                        trailingIcon = {
+                            IconButton(onClick = { showSecondaryKey = !showSecondaryKey }) {
+                                Icon(
+                                    imageVector = if (showSecondaryKey) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                    contentDescription = "Toggle Visibility"
+                                )
+                            }
+                        }
+                    )
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    // Enterprise Gateway URL
+                    OutlinedTextField(
+                        value = gatewayUrlInput,
+                        onValueChange = { gatewayUrlInput = it },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("input_enterprise_gateway_url"),
+                        label = { Text("Enterprise Gateway Endpoint (Optional)") },
+                        placeholder = { Text("https://gateway.internal.aegis.corp/v1") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done)
+                    )
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        if (primaryKeyInput.isNotBlank() || secondaryKeyInput.isNotBlank()) {
+                            TextButton(
+                                onClick = {
+                                    primaryKeyInput = ""
+                                    secondaryKeyInput = ""
+                                    gatewayUrlInput = ""
+                                    onSaveTokens(
+                                        userConfigTokens.copy(
+                                            primaryGeminiApiKey = "",
+                                            secondaryProviderApiKey = "",
+                                            enterpriseGatewayUrl = ""
+                                        )
+                                    )
+                                }
+                            ) {
+                                Text("Clear Keys", color = AegisAlertRed)
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                        }
+                        Button(
+                            onClick = {
+                                onSaveTokens(
+                                    userConfigTokens.copy(
+                                        primaryGeminiApiKey = primaryKeyInput.trim(),
+                                        secondaryProviderApiKey = secondaryKeyInput.trim(),
+                                        enterpriseGatewayUrl = gatewayUrlInput.trim()
+                                    )
+                                )
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = AegisGoldPrimary, contentColor = Color.Black),
+                            modifier = Modifier.testTag("save_api_key_button")
+                        ) {
+                            Text("Save Encrypted Keys")
+                        }
+                    }
+                }
+            }
+        }
+
+        // Section 2: User Configuration Tokens
+        item {
+            Card(
+                shape = RoundedCornerShape(12.dp),
+                colors = CardDefaults.cardColors(containerColor = AegisSurfaceVariantDark),
+                border = androidx.compose.foundation.BorderStroke(1.dp, AegisBorderDark),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.Key, contentDescription = null, tint = AegisCyanAccent)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Sensitive User Configuration Tokens",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = AegisCyanAccent
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(4.dp),
+                            color = AegisCyanAccent.copy(alpha = 0.15f),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, AegisCyanAccent.copy(alpha = 0.4f))
+                        ) {
+                            Text(
+                                text = "AES-256-SIV",
+                                color = AegisCyanAccent,
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "Encrypted local tokens utilized for executive identity federation, signed webhook validation, and device attestation.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = AegisTextSecondary
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    // User Auth Bearer Token
+                    OutlinedTextField(
+                        value = authTokenInput,
+                        onValueChange = { authTokenInput = it },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("input_user_auth_token"),
+                        label = { Text("Executive User Bearer / JWT Token") },
+                        placeholder = { Text("Bearer eyJhbGciOi...") },
+                        singleLine = true,
+                        visualTransformation = if (showAuthToken) VisualTransformation.None else PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Next),
+                        trailingIcon = {
+                            IconButton(onClick = { showAuthToken = !showAuthToken }) {
+                                Icon(
+                                    imageVector = if (showAuthToken) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                    contentDescription = "Toggle Visibility"
+                                )
+                            }
+                        }
+                    )
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    // Webhook Signing Secret
+                    OutlinedTextField(
+                        value = webhookSecretInput,
+                        onValueChange = { webhookSecretInput = it },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("input_webhook_signing_secret"),
+                        label = { Text("Webhook HMAC SHA-256 Signing Secret") },
+                        placeholder = { Text("whsec_...") },
+                        singleLine = true,
+                        visualTransformation = if (showWebhookSecret) VisualTransformation.None else PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Next),
+                        trailingIcon = {
+                            IconButton(onClick = { showWebhookSecret = !showWebhookSecret }) {
+                                Icon(
+                                    imageVector = if (showWebhookSecret) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                    contentDescription = "Toggle Visibility"
+                                )
+                            }
+                        }
+                    )
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    // Device Enrollment Token
+                    OutlinedTextField(
+                        value = enrollmentTokenInput,
+                        onValueChange = { enrollmentTokenInput = it },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("input_device_enrollment_token"),
+                        label = { Text("Device Hardware Enrollment Token") },
+                        placeholder = { Text("dev_attest_...") },
+                        singleLine = true,
+                        visualTransformation = if (showEnrollmentToken) VisualTransformation.None else PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
                         trailingIcon = {
-                            IconButton(onClick = { showApiKey = !showApiKey }) {
+                            IconButton(onClick = { showEnrollmentToken = !showEnrollmentToken }) {
                                 Icon(
-                                    imageVector = if (showApiKey) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                    imageVector = if (showEnrollmentToken) Icons.Default.VisibilityOff else Icons.Default.Visibility,
                                     contentDescription = "Toggle Visibility"
                                 )
                             }
@@ -488,31 +1044,41 @@ private fun ApiCredentialsTab(
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        if (apiKeyInput.isNotBlank()) {
-                            TextButton(
-                                onClick = {
-                                    apiKeyInput = ""
-                                    onSaveApiKey("")
-                                }
-                            ) {
-                                Text("Reset to Default", color = AegisAlertRed)
-                            }
-                            Spacer(modifier = Modifier.width(8.dp))
-                        }
-                        Button(
-                            onClick = { onSaveApiKey(apiKeyInput) },
-                            colors = ButtonDefaults.buttonColors(containerColor = AegisGoldPrimary, contentColor = Color.Black),
-                            modifier = Modifier.testTag("save_api_key_button")
+                        OutlinedButton(
+                            onClick = onRotateTokens,
+                            shape = RoundedCornerShape(6.dp),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, AegisCyanAccent),
+                            modifier = Modifier.testTag("rotate_tokens_button")
                         ) {
-                            Text("Save Encrypted Key")
+                            Icon(Icons.Default.Refresh, contentDescription = null, tint = AegisCyanAccent, modifier = Modifier.size(14.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Rotate Nonces", color = AegisCyanAccent, fontSize = 11.sp)
+                        }
+
+                        Button(
+                            onClick = {
+                                onSaveTokens(
+                                    userConfigTokens.copy(
+                                        userAuthBearerToken = authTokenInput.trim(),
+                                        webhookSigningSecret = webhookSecretInput.trim(),
+                                        deviceEnrollmentToken = enrollmentTokenInput.trim()
+                                    )
+                                )
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = AegisCyanAccent, contentColor = Color.Black),
+                            modifier = Modifier.testTag("save_tokens_button")
+                        ) {
+                            Text("Save Encrypted Tokens")
                         }
                     }
                 }
             }
         }
 
+        // Section 3: Clearance Secret & Epoch Info
         item {
             Card(
                 shape = RoundedCornerShape(12.dp),
@@ -522,12 +1088,12 @@ private fun ApiCredentialsTab(
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Security, contentDescription = null, tint = AegisCyanAccent)
+                        Icon(Icons.Default.Security, contentDescription = null, tint = AegisGoldPrimary)
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Security Clearance Passphrase",
+                            text = "Executive Clearance Passphrase",
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                            color = AegisCyanAccent
+                            color = AegisGoldPrimary
                         )
                     }
                     Spacer(modifier = Modifier.height(4.dp))
@@ -562,11 +1128,20 @@ private fun ApiCredentialsTab(
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
+                        val formattedDate = java.text.SimpleDateFormat("MMM dd, yyyy HH:mm", java.util.Locale.US)
+                            .format(java.util.Date(userConfigTokens.lastRotatedTimestamp))
+                        Text(
+                            text = "Last key rotation: $formattedDate",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                            color = AegisTextSecondary
+                        )
+
                         Button(
                             onClick = { onSaveClearance(clearanceInput) },
-                            colors = ButtonDefaults.buttonColors(containerColor = AegisCyanAccent, contentColor = Color.Black),
+                            colors = ButtonDefaults.buttonColors(containerColor = AegisGoldPrimary, contentColor = Color.Black),
                             modifier = Modifier.testTag("save_clearance_button")
                         ) {
                             Text("Save Passphrase")
@@ -717,11 +1292,12 @@ private fun DiagnosticRow(label: String, value: String) {
 @Composable
 private fun AddNewSecretDialog(
     onDismiss: () -> Unit,
-    onSave: (String, String, VaultCategory, String) -> Unit
+    onSave: (String, String, VaultCategory, String, ExecutiveClearanceRequirement) -> Unit
 ) {
     var alias by remember { mutableStateOf("") }
     var secretValue by remember { mutableStateOf("") }
     var category by remember { mutableStateOf(VaultCategory.API_KEY) }
+    var isBiometricGated by remember { mutableStateOf(false) }
     var notes by remember { mutableStateOf("") }
     var isSecretRevealed by remember { mutableStateOf(false) }
 
@@ -798,6 +1374,58 @@ private fun AddNewSecretDialog(
                     }
                 }
 
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // Level-V Biometric Gating Selector
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = if (isBiometricGated) AegisGoldPrimary.copy(alpha = 0.15f) else AegisSurfaceVariantDark,
+                    border = androidx.compose.foundation.BorderStroke(
+                        1.dp,
+                        if (isBiometricGated) AegisGoldPrimary else AegisBorderDark
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { isBiometricGated = !isBiometricGated }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(
+                            checked = isBiometricGated,
+                            onCheckedChange = { isBiometricGated = it },
+                            colors = CheckboxDefaults.colors(
+                                checkedColor = AegisGoldPrimary,
+                                checkmarkColor = Color.Black
+                            ),
+                            modifier = Modifier.testTag("checkbox_biometric_gated")
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Column {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Default.Fingerprint,
+                                    contentDescription = null,
+                                    tint = if (isBiometricGated) AegisGoldPrimary else AegisCyanAccent,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = "Require Level-V Biometric Clearance",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = if (isBiometricGated) AegisGoldPrimary else AegisTextPrimary
+                                )
+                            }
+                            Text(
+                                text = "Enforces Android BiometricPrompt authentication to reveal plaintext",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = AegisTextSecondary
+                            )
+                        }
+                    }
+                }
+
                 Spacer(modifier = Modifier.height(8.dp))
 
                 OutlinedTextField(
@@ -821,7 +1449,12 @@ private fun AddNewSecretDialog(
                     Button(
                         onClick = {
                             if (alias.isNotBlank() && secretValue.isNotBlank()) {
-                                onSave(alias.trim(), secretValue.trim(), category, notes.trim())
+                                val clearance = if (isBiometricGated) {
+                                    ExecutiveClearanceRequirement.LEVEL_V_BIOMETRIC_GATED
+                                } else {
+                                    ExecutiveClearanceRequirement.STANDARD_ENCRYPTED
+                                }
+                                onSave(alias.trim(), secretValue.trim(), category, notes.trim(), clearance)
                             }
                         },
                         enabled = alias.isNotBlank() && secretValue.isNotBlank(),

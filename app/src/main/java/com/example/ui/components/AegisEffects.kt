@@ -306,6 +306,7 @@ fun QuickPromptSuggestions(
     val suggestions = remember(selectedDomain) {
         when (selectedDomain) {
             AegisDomain.SECURITY -> listOf(
+                "🧬 Scan Biometric Clearance & Elevate to Level-V",
                 "➕ Add item: Rotate API Keys & Certificates",
                 "🛡️ Perform System Security Audit",
                 "🔒 Verify End-to-End Encryption",

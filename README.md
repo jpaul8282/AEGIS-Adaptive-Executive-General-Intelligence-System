@@ -66,6 +66,18 @@ AEGIS intelligently categorizes and routes inquiries through specialized cogniti
 - **Enterprise Email/Password**: Secure authentication credential handling.
 - **Executive Guest Mode**: Quick anonymous local sandbox clearance.
 
+### 🛡️ 6. SSF (Secure Software Framework) Level-V & ProGuard Armor
+- **Holographic SSF Clearance Badge**: High-tech animated cyber radar badge verifying Grade-V software assurance.
+- **R8 / ProGuard Obfuscation**: Namespace flattening into `com.example.shield`, 5 optimization passes, SourceFile masking, and debug logcat erasure.
+- **Play Store De-obfuscation Pipeline**: Integration with `mapping.txt` and native debug symbols (`native-debug-symbols.zip`).
+- **Complete Security Dossier**: Full documentation available in [`docs/PROGUARD_SECURITY.md`](docs/PROGUARD_SECURITY.md) and interactively inside the app's SSF Security Terminal.
+
+### 🧬 7. Executive Biometric Authentication (`BiometricPrompt` API)
+- **AndroidX BiometricPrompt Integration**: Class 3 Strong biometric sensor hardware detection (fingerprint, facial geometry) with device credential fallback.
+- **SSF Level-V Clearance Elevation**: Authorizes top-secret executive directives, unlocks cryptographic KeyStore vault keys, and logs all biometric lifecycle events to the zero-trust audit ledger.
+- **Cybernetic Scanner HUD**: Interactive holographic radar reticle with animated laser scan lines, telemetry diagnostic feedback, and biometric hardware capability status.
+- **KeyStore Cryptographic Binding**: Isolated AES-256 key generation with zero-crash hardware attestation.
+
 ---
 
 ## 🛠️ Technology Stack
@@ -74,6 +86,8 @@ AEGIS intelligently categorizes and routes inquiries through specialized cogniti
 graph TD
     UI[Jetpack Compose M3 Dark HUD] --> VM[AegisViewModel]
     VM --> Sec[AegisSecurityEngine - PII/Threat Screening]
+    VM --> SSF[SSF Security Engine & ProGuard R8 Armor]
+    VM --> Vault[Hardware KeyStore & AES-256 GCM]
     VM --> Room[(Room Database - Messages & Directives)]
     VM --> Source[ParallelSourceEngine - Dataset Verification]
     VM --> Gemini[Gemini 3.5 Flash REST API]
@@ -82,6 +96,7 @@ graph TD
 - **UI Framework**: Modern Jetpack Compose with Material Design 3 and custom cybernetic HUD aesthetics
 - **Programming Language**: Kotlin (Coroutines + Flow + StateFlow)
 - **Local Persistence**: AndroidX Room Database with KSP code generation
+- **Security & Obfuscation**: Android R8 / ProGuard rules (`app/proguard-rules.pro`), EncryptedSharedPreferences (AES-256 GCM)
 - **AI Integration**: Google Gemini 3.5 Flash REST API with streaming/offline fallback
 - **Authentication**: AndroidX Credential Manager (`GetSignInWithGoogleOption`) & Firebase Auth
 - **Architecture**: Clean Architecture / MVVM Pattern with unidirectional data flow (UDF)
@@ -96,7 +111,7 @@ graph TD
 - **Java Development Kit**: JDK 17 recommended
 
 ### API Key Configuration
-1. Obtain an API key from [Google AI Studio](https://aistudio.google.com/).
+1. Obtain an API key from [Google AI Studio](https://ai.google.dev/).
 2. Add your key to your `.env` file or environment variables:
    ```env
    GEMINI_API_KEY=your_gemini_api_key_here
@@ -109,7 +124,9 @@ graph TD
 
 | Action | UI Affordance | Description |
 | :--- | :--- | :--- |
+| **SSF Badge & Terminal** | Top Header `SSF LVL-V` Badge & Status Bar | Open interactive SSF Security Terminal & ProGuard Audit Dossier |
 | **Domain Switcher** | Horizontal Top Bar | Select specific intelligence domain (Security, Data, Math, etc.) |
+| **Encrypted Vault** | Top Header `AES / Key` Icon | Manage EncryptedSharedPreferences, custom API keys, and run KeyStore tests |
 | **Task Dashboard** | Top Header `Tasks` / Menu | Open the executive task & directive manager |
 | **Security Audit** | Top Header `Shield` | Inspect live security sanitization logs & audit ledger |
 | **Clearance Manager** | Top Header `Key` / Profile | Switch between Google Auth, Email, and Guest clearance |
@@ -117,6 +134,13 @@ graph TD
 
 ---
 
+## 📄 Documentation Links
+
+- [🛡️ ProGuard & SSF Security Specification](docs/PROGUARD_SECURITY.md) — Detailed R8 rules, reflection boundaries, and Google Play Console symbol upload guide.
+
+---
+
 ## 📄 License & Attribution
 
 Developed with Google AI Studio. Built for mission-critical executive management and intelligence synthesis.
+

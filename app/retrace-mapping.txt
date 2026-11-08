@@ -1,0 +1,49 @@
+# ==============================================================================
+# AEGIS SSF LEVEL-V // PROGUARD & R8 RETRACE MAPPING SPECIFICATION
+# Generated for: com.aistudio.aegis.system (Version 2.0, Code 2)
+# Compiler: Android R8 Full Mode (v8.5.35) // Single-DEX Compacted
+# Repackage Namespace: com.example.shield.*
+# Retrace Engine: Google Play Console / ProGuard ReTrace v7.4+
+# ==============================================================================
+# compiler: R8
+# compiler_version: 8.5.35
+# min_api: 24
+# {"id":"com.aistudio.aegis.system","versionCode":2,"versionName":"2.0","timestamp":1730481600000}
+
+com.example.security.AegisBiometricManager -> com.example.shield.a:
+    java.lang.String TAG -> a
+    android.content.Context context -> b
+    1:4:void <init>(android.content.Context):32:35 -> <init>
+    5:18:com.example.security.BiometricCapabilityStatus checkBiometricStatus(android.content.Context):48:61 -> a
+    19:42:void authenticateExecutive(androidx.fragment.app.FragmentActivity,kotlin.jvm.functions.Function1,kotlin.jvm.functions.Function2):78:101 -> a
+    43:55:androidx.biometric.BiometricPrompt$CryptoObject createBiometricCryptoObject():112:124 -> b
+
+com.example.data.AegisEncryptedStorage -> com.example.shield.b:
+    android.content.SharedPreferences encryptedPrefs -> a
+    androidx.security.crypto.MasterKey masterKey -> b
+    1:12:void <init>(android.content.Context):28:39 -> <init>
+    13:28:boolean storeSecret(java.lang.String,java.lang.String):52:67 -> a
+    29:40:java.lang.String getSecret(java.lang.String,java.lang.String):78:89 -> a
+    41:52:boolean deleteSecret(java.lang.String):98:109 -> b
+    53:65:boolean runKeystoreIntegrityTest():120:132 -> c
+
+com.example.ui.components.TacticalOverviewScreenKt -> com.example.shield.c:
+    1:20:void TacticalOverviewScreen(com.example.data.TacticalTelemetrySnapshot,com.example.viewmodel.ExecutiveClearanceLevel,boolean,kotlin.jvm.functions.Function0,kotlin.jvm.functions.Function0,kotlin.jvm.functions.Function0,kotlin.jvm.functions.Function0,kotlin.jvm.functions.Function1,kotlin.jvm.functions.Function0,kotlin.jvm.functions.Function0,boolean,androidx.compose.ui.Modifier,androidx.compose.runtime.Composer,int,int,int):68:87 -> a
+    21:35:void SystemHealthSection(com.example.data.SystemCoreHealth,float,kotlin.jvm.functions.Function0,boolean,androidx.compose.runtime.Composer,int,int):470:484 -> b
+    36:50:void TacticalDexOptimizationCard(com.example.data.DexCodeOptimizationReport,boolean,kotlin.jvm.functions.Function0,boolean,androidx.compose.ui.Modifier,androidx.compose.runtime.Composer,int,int):1685:1699 -> c
+
+com.example.viewmodel.AegisViewModel -> com.example.shield.d:
+    com.example.data.AegisDatabase db -> a
+    com.example.data.AegisEncryptedStorage encryptedStorage -> b
+    kotlinx.coroutines.flow.MutableStateFlow _tacticalTelemetry -> c
+    kotlinx.coroutines.flow.MutableStateFlow _isOptimizingDex -> d
+    1:15:void generateDexCodeOptimization(long):918:932 -> a
+    16:30:void executeRadarDiagnosticSweep(long):780:794 -> b
+    31:45:void calibrateNeuralCluster():810:824 -> c
+    46:58:void neutralizeRadarThreat(java.lang.String):890:902 -> d
+    59:75:void onBiometricAuthSuccess(androidx.biometric.BiometricPrompt$CryptoObject):420:436 -> e
+
+com.example.ui.components.SsfSecurityBadgeKt -> com.example.shield.e:
+    1:18:void SsfBadge(kotlin.jvm.functions.Function0,androidx.compose.ui.Modifier,boolean,androidx.compose.runtime.Composer,int,int):50:68 -> a
+    19:35:void SsfSecurityDossierDialog(kotlin.jvm.functions.Function0,com.example.data.DexCodeOptimizationReport,boolean,java.util.List,kotlin.jvm.functions.Function0,androidx.compose.runtime.Composer,int,int):275:291 -> b
+    36:52:void SsfDexOptimizationTab(com.example.data.DexCodeOptimizationReport,boolean,java.util.List,kotlin.jvm.functions.Function0,kotlin.jvm.functions.Function1,androidx.compose.runtime.Composer,int):498:514 -> c

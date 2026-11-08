@@ -55,7 +55,12 @@ fun AegisHeader(
     onOpenSessions: () -> Unit,
     onOpenAuditLogs: () -> Unit,
     onOpenTasks: () -> Unit,
-    onOpenVault: () -> Unit = {}
+    onOpenVault: () -> Unit = {},
+    onOpenSsfSecurity: () -> Unit = {},
+    isBiometricVerified: Boolean = false,
+    onOpenBiometric: () -> Unit = {},
+    onOpenTacticalOverview: () -> Unit = {},
+    isTacticalActive: Boolean = false
 ) {
     Surface(
         color = MaterialTheme.colorScheme.surface,
@@ -111,8 +116,14 @@ fun AegisHeader(
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
+                    // Futuristic SSF Certified Badge
+                    SsfBadge(
+                        onClick = onOpenSsfSecurity,
+                        modifier = Modifier.padding(end = 2.dp)
+                    )
+
                     IconButton(
                         onClick = onOpenSessions,
                         modifier = Modifier.testTag("open_sessions_button")
@@ -174,6 +185,31 @@ fun AegisHeader(
                     }
 
                     IconButton(
+                        onClick = onOpenBiometric,
+                        modifier = Modifier.testTag("open_biometric_button")
+                    ) {
+                        BadgedBox(
+                            badge = {
+                                if (isBiometricVerified) {
+                                    Badge(containerColor = AegisGoldPrimary) {
+                                        Text("LVL-V", color = Color.Black, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                } else {
+                                    Badge(containerColor = AegisCyanAccent) {
+                                        Text("BIO", color = Color.Black, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Fingerprint,
+                                contentDescription = "Executive Biometric Clearance",
+                                tint = if (isBiometricVerified) AegisGoldPrimary else AegisCyanAccent
+                            )
+                        }
+                    }
+
+                    IconButton(
                         onClick = onOpenAuditLogs,
                         modifier = Modifier.testTag("open_audit_button")
                     ) {
@@ -183,18 +219,39 @@ fun AegisHeader(
                             tint = AegisSecurityGreen
                         )
                     }
+
+                    IconButton(
+                        onClick = onOpenTacticalOverview,
+                        modifier = Modifier.testTag("open_tactical_button")
+                    ) {
+                        BadgedBox(
+                            badge = {
+                                Badge(
+                                    containerColor = if (isTacticalActive) AegisCyanAccent else AegisSecurityGreen
+                                ) {
+                                    Text("HUD", color = Color.Black, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Radar,
+                                contentDescription = "Tactical Overview HUD",
+                                tint = if (isTacticalActive) AegisCyanAccent else AegisGoldPrimary
+                            )
+                        }
+                    }
                 }
             }
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Security Shield Active Status Bar
+            // SSF Level-V & ProGuard Telemetry Status Bar
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(8.dp))
                     .background(AegisBorderDark)
-                    .clickable { onOpenVault() }
+                    .clickable { onOpenSsfSecurity() }
                     .padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
@@ -203,24 +260,31 @@ fun AegisHeader(
                     PulsingStatusDot(color = AegisSecurityGreen, sizeDp = 8)
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "Security Shield: ACTIVE",
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                        text = "SSF LEVEL-V: R8 OBFUSCATION ARMED",
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                            fontSize = 11.sp
+                        ),
                         color = AegisSecurityGreen
                     )
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = lastSecurityStatus ?: "AES-256 KeyStore Armed",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = AegisTextSecondary
+                        text = "PROGUARD AUDIT",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.5.sp
+                        ),
+                        color = AegisGoldPrimary
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Icon(
-                        imageVector = Icons.Default.Lock,
-                        contentDescription = "Encrypted Vault",
-                        tint = AegisSecurityGreen,
-                        modifier = Modifier.size(12.dp)
+                        imageVector = Icons.Default.ChevronRight,
+                        contentDescription = "Open SSF & ProGuard Dossier",
+                        tint = AegisGoldPrimary,
+                        modifier = Modifier.size(14.dp)
                     )
                 }
             }
