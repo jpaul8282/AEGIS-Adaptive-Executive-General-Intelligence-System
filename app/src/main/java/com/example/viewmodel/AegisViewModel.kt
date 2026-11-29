@@ -42,12 +42,7 @@ enum class ExecutiveClearanceLevel(
 
 class AegisViewModel(application: Application) : AndroidViewModel(application) {
 
-    private val db = Room.databaseBuilder(
-        application,
-        AegisDatabase::class.java,
-        "aegis_system_db"
-    ).fallbackToDestructiveMigration(dropAllTables = true).build()
-
+    private val db = AegisDatabase.getDatabase(application)
     private val dao = db.aegisDao()
 
     val authManager = AegisAuthManager(application)
@@ -60,6 +55,10 @@ class AegisViewModel(application: Application) : AndroidViewModel(application) {
     val clearancePassphrase: StateFlow<String> = encryptedStorage.clearancePassphrase
     val isKeystoreHardwareBacked: StateFlow<Boolean> = encryptedStorage.isKeystoreHardwareBacked
     val userConfigTokens: StateFlow<UserConfigurationTokens> = encryptedStorage.userConfigTokens
+
+    // Autonomous AI Security Incident Response Manager
+    val incidentManager = AegisIncidentResponseManager()
+    val incidentState: StateFlow<IncidentResponseState> = incidentManager.state
 
     fun signInWithGoogle() {
         viewModelScope.launch {
@@ -607,6 +606,56 @@ class AegisViewModel(application: Application) : AndroidViewModel(application) {
                 )
             )
         }
+    }
+
+    // --- AI Security Incident Response Workflow Operations ---
+
+    fun runIncidentWorkflow(scenario: IncidentScenario, delayStepMs: Long = 400L) {
+        viewModelScope.launch {
+            incidentManager.runIncidentWorkflow(
+                scenario = scenario,
+                delayStepMs = delayStepMs,
+                onPhaseChange = { phase ->
+                    if (phase == WorkflowPhase.RESPOND && scenario.severity == IncidentSeverity.CRITICAL) {
+                        _isBiometricVerified.value = false
+                    }
+                },
+                onComplete = { postMortem ->
+                    // Synchronously insert into Room DAO in the current coroutine context
+                }
+            )
+            // Log completion to Room audit database
+            val postMortem = incidentManager.state.value.postMortemReport
+            if (postMortem != null) {
+                dao.insertAuditLog(
+                    AuditLogEntity(
+                        query = "INCIDENT_WORKFLOW: ${scenario.id}",
+                        domain = AegisDomain.SECURITY.name,
+                        sanitizedQuery = "${scenario.title} [${scenario.mitreAttackCode}]",
+                        securityStatus = "THREAT_NEUTRALIZED_${scenario.severity.name}",
+                        parallelSourcesCalled = "AutonomousSentinel / NeuralCorrelationEngine / ActiveDefenseSentinel",
+                        confidenceScore = 1.0f,
+                        responseSummary = "AI Incident Workflow completed in ${postMortem.containmentLatencyMs}ms. Status: ${postMortem.status}. Actions: ${postMortem.automatedActionsTaken.size} countermeasures deployed.",
+                        wasFallback = false
+                    )
+                )
+            }
+        }
+    }
+
+    fun authorizeManualCountermeasure() {
+        incidentManager.authorizeManualCountermeasure()
+    }
+
+    fun toggleIncidentBiometricLockdown() {
+        incidentManager.toggleBiometricLockdown()
+        if (incidentState.value.biometricLockdownArmed) {
+            _isBiometricVerified.value = false
+        }
+    }
+
+    fun clearIncidentLogs() {
+        incidentManager.clearIncidentLogs()
     }
 
     fun saveVaultEntry(

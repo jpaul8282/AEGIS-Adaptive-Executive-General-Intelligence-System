@@ -38,7 +38,10 @@ class TacticalOverviewRobolectricTest {
 
     @After
     fun tearDown() {
-        Dispatchers.resetMain()
+        testDispatcher.scheduler.advanceUntilIdle()
+        try {
+            Dispatchers.resetMain()
+        } catch (_: Throwable) {}
     }
 
     @Test

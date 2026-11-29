@@ -10,6 +10,7 @@ sealed class AegisDeepLinkDestination {
     object DexOptimizer : AegisDeepLinkDestination()
     object RetraceMapping : AegisDeepLinkDestination()
     object NativeSymbols : AegisDeepLinkDestination()
+    object SecurityIncidentWorkflow : AegisDeepLinkDestination()
     data class ChatSession(val sessionId: String) : AegisDeepLinkDestination()
     data class DomainDirective(val domain: AegisDomain) : AegisDeepLinkDestination()
     data class Unknown(val rawUri: String) : AegisDeepLinkDestination()
@@ -45,6 +46,7 @@ object AegisDeepLinkParser {
             target.startsWith("dexopt") || target.startsWith("dex") -> AegisDeepLinkDestination.DexOptimizer
             target.startsWith("retrace") || target.startsWith("mapping") -> AegisDeepLinkDestination.RetraceMapping
             target.startsWith("symbol") || target.startsWith("native") -> AegisDeepLinkDestination.NativeSymbols
+            target.startsWith("incident") || target.startsWith("response") || target.startsWith("workflow") -> AegisDeepLinkDestination.SecurityIncidentWorkflow
             target.startsWith("ssf") -> AegisDeepLinkDestination.SsfTerminal(initialTab = 1)
             target.startsWith("session") -> {
                 val sessionId = uri.lastPathSegment?.takeIf { it != "session" }
@@ -107,6 +109,12 @@ object AegisDeepLinkParser {
             uri = "aegis://ssf",
             httpsUrl = "https://aegis.system/ssf",
             description = "Launches the full SSF Level-V Compliance Dossier and ProGuard rules viewer."
+        ),
+        SupportedDeepLink(
+            title = "Security Response Workflow",
+            uri = "aegis://incident",
+            httpsUrl = "https://aegis.system/incident",
+            description = "Launches the 4-phase AI Security Response Workflow: Detect, Investigate, Respond, and Recover."
         )
     )
 }

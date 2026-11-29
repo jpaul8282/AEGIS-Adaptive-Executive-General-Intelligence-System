@@ -108,4 +108,21 @@ interface AegisDao {
 )
 abstract class AegisDatabase : RoomDatabase() {
     abstract fun aegisDao(): AegisDao
+
+    companion object {
+        @Volatile
+        private var INSTANCE: AegisDatabase? = null
+
+        fun getDatabase(context: android.content.Context): AegisDatabase {
+            return INSTANCE ?: synchronized(this) {
+                val instance = Room.databaseBuilder(
+                    context.applicationContext,
+                    AegisDatabase::class.java,
+                    "aegis_system_db"
+                ).fallbackToDestructiveMigration(dropAllTables = true).build()
+                INSTANCE = instance
+                instance
+            }
+        }
+    }
 }

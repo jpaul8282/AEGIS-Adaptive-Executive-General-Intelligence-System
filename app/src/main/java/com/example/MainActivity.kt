@@ -31,6 +31,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.Radar
 import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.filled.Shield
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.AegisDeepLinkDestination
@@ -86,6 +88,7 @@ fun AegisMainScreen(
     val activeCustomApiKey by viewModel.activeCustomApiKey.collectAsStateWithLifecycle()
     val clearancePassphrase by viewModel.clearancePassphrase.collectAsStateWithLifecycle()
     val userConfigTokens by viewModel.userConfigTokens.collectAsStateWithLifecycle()
+    val incidentState by viewModel.incidentState.collectAsStateWithLifecycle()
 
     val biometricCapability by viewModel.biometricCapability.collectAsStateWithLifecycle()
     val isBiometricVerified by viewModel.isBiometricVerified.collectAsStateWithLifecycle()
@@ -105,6 +108,7 @@ fun AegisMainScreen(
     var showVaultDialog by remember { mutableStateOf(false) }
     var showSsfDialog by remember { mutableStateOf(false) }
     var showBiometricDialog by remember { mutableStateOf(false) }
+    var showIncidentDialog by remember { mutableStateOf(false) }
     var ssfInitialTab by remember { mutableIntStateOf(0) }
 
     // Intercept back button when tactical overview is visible
@@ -146,6 +150,10 @@ fun AegisMainScreen(
             is AegisDeepLinkDestination.SsfTerminal -> {
                 ssfInitialTab = dest.initialTab
                 showSsfDialog = true
+                viewModel.clearDeepLinkDestination()
+            }
+            is AegisDeepLinkDestination.SecurityIncidentWorkflow -> {
+                showIncidentDialog = true
                 viewModel.clearDeepLinkDestination()
             }
             is AegisDeepLinkDestination.ChatSession -> {
@@ -328,6 +336,41 @@ fun AegisMainScreen(
                             )
                         }
                     }
+
+                    Surface(
+                        color = (if (incidentState.isWorkflowRunning) AegisAlertRed else AegisGoldPrimary).copy(alpha = 0.15f),
+                        shape = RoundedCornerShape(8.dp),
+                        border = androidx.compose.foundation.BorderStroke(
+                            1.dp,
+                            if (incidentState.isWorkflowRunning) AegisAlertRed else AegisGoldPrimary.copy(alpha = 0.6f)
+                        ),
+                        modifier = Modifier
+                            .clickable { showIncidentDialog = true }
+                            .testTag("mode_incident_button")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = if (incidentState.isWorkflowRunning) Icons.Default.Warning else Icons.Default.Shield,
+                                contentDescription = "Security Response Workflow",
+                                tint = if (incidentState.isWorkflowRunning) AegisAlertRed else AegisGoldPrimary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = if (incidentState.isWorkflowRunning) "DEFCON-1" else "INCIDENT",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                                    letterSpacing = 1.sp
+                                ),
+                                color = if (incidentState.isWorkflowRunning) AegisAlertRed else AegisGoldPrimary
+                            )
+                        }
+                    }
                 }
 
                 if (!showTacticalOverview) {
@@ -402,6 +445,7 @@ fun AegisMainScreen(
                     onRunKeystoreTest = { viewModel.runKeystoreIntegrityTest() },
                     onNeutralizeThreat = { viewModel.neutralizeRadarThreat(it) },
                     onClose = { showTacticalOverview = false },
+                    onOpenIncidentWorkflow = { showIncidentDialog = true },
                     onGenerateDexOptimization = { viewModel.generateDexCodeOptimization() },
                     isOptimizingDex = isOptimizingDex,
                     modifier = Modifier.fillMaxSize()
@@ -519,6 +563,18 @@ fun AegisMainScreen(
                     viewModel.revokeBiometricClearance()
                 },
                 onDismiss = { showBiometricDialog = false }
+            )
+        }
+
+        if (showIncidentDialog) {
+            AegisSecurityResponseWorkflowDialog(
+                incidentState = incidentState,
+                onRunScenario = { viewModel.runIncidentWorkflow(it) },
+                onAuthorizeCountermeasure = { viewModel.authorizeManualCountermeasure() },
+                onToggleBiometricLockdown = { viewModel.toggleIncidentBiometricLockdown() },
+                onClearLogs = { viewModel.clearIncidentLogs() },
+                onDismiss = { showIncidentDialog = false },
+                onElevateBiometric = { showBiometricDialog = true }
             )
         }
     }

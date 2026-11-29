@@ -64,6 +64,7 @@ fun TacticalOverviewScreen(
     onRunKeystoreTest: () -> Unit,
     onNeutralizeThreat: (String) -> Unit,
     onClose: () -> Unit,
+    onOpenIncidentWorkflow: () -> Unit = {},
     onGenerateDexOptimization: () -> Unit = {},
     isOptimizingDex: Boolean = false,
     modifier: Modifier = Modifier
@@ -131,6 +132,7 @@ fun TacticalOverviewScreen(
                 isBiometricVerified = isBiometricVerified,
                 onClose = onClose,
                 onExecuteSweep = onExecuteRadarSweep,
+                onOpenIncidentWorkflow = onOpenIncidentWorkflow,
                 isScanning = telemetry.isScanningActive
             )
 
@@ -259,6 +261,7 @@ fun TacticalHeaderBar(
     isBiometricVerified: Boolean,
     onClose: () -> Unit,
     onExecuteSweep: () -> Unit,
+    onOpenIncidentWorkflow: () -> Unit = {},
     isScanning: Boolean
 ) {
     Surface(
@@ -324,6 +327,24 @@ fun TacticalHeaderBar(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    // AEGIS AI Security Response Workflow button
+                    IconButton(
+                        onClick = onOpenIncidentWorkflow,
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(AegisAlertRed.copy(alpha = 0.15f))
+                            .border(1.dp, AegisAlertRed.copy(alpha = 0.7f), CircleShape)
+                            .testTag("tactical_incident_workflow_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Shield,
+                            contentDescription = "AI Incident Response Workflow",
+                            tint = AegisAlertRed,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+
                     // Quick radar sweep trigger
                     IconButton(
                         onClick = onExecuteSweep,
