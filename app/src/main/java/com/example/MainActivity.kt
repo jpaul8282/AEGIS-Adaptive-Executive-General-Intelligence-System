@@ -437,6 +437,8 @@ fun AegisMainScreen(
             if (showTacticalOverview) {
                 TacticalOverviewScreen(
                     telemetry = tacticalTelemetry,
+                    auditLogs = auditLogs,
+                    incidentState = incidentState,
                     clearanceLevel = clearanceLevel,
                     isBiometricVerified = isBiometricVerified,
                     onExecuteRadarSweep = { viewModel.executeRadarDiagnosticSweep() },

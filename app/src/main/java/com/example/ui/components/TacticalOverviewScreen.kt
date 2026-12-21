@@ -67,6 +67,8 @@ fun TacticalOverviewScreen(
     onOpenIncidentWorkflow: () -> Unit = {},
     onGenerateDexOptimization: () -> Unit = {},
     isOptimizingDex: Boolean = false,
+    auditLogs: List<AuditLogEntity> = emptyList(),
+    incidentState: IncidentResponseState = IncidentResponseState(),
     modifier: Modifier = Modifier
 ) {
     BackHandler {
@@ -152,6 +154,12 @@ fun TacticalOverviewScreen(
             ) {
                 when (selectedTab) {
                     TacticalNavTab.ALL -> {
+                        SecurityWorkflowDashboard(
+                            auditLogs = auditLogs,
+                            incidentState = incidentState,
+                            onOpenIncidentWorkflow = onOpenIncidentWorkflow
+                        )
+
                         // Section: DEFCON Status Banner
                         DefconAlertBanner(
                             threatLevel = telemetry.threatLevel,
